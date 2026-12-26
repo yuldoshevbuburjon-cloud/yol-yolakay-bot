@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Yolyolakay — Premium Taksi</title>
+  <style>
+    :root {
+      --emerald: #10b981;
+      --emerald-dark: #059669;
+      --emerald-light: #ecfdf5;
+      --bg-map: #eef2f6;
+      --card-bg: rgba(255, 255, 255, 0.94);
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --border-soft: rgba(15, 23, 42, 0.08);
+      --shadow-float: 0 12px 32px -4px rgba(15, 23, 42, 0.12), 0 4px 12px -2px rgba(15, 23, 42, 0.06);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body, html {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-map);
+      color: var(--text-main);
+    }
+
+    /* 3D Isometric Stylized Map Canvas */
+    .map-container {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      background: linear-gradient(160deg, #f8fafc 0%, #e2e8f0 100%);
+      overflow: hidden;
+    }
+
+    .map-svg {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    @keyframes pulseRing {
+      0% { transform: scale(0.85); opacity: 0.8; }
+      70% { transform: scale(1.8); opacity: 0; }
+      100% { transform: scale(1.8); opacity: 0; }
+    }
+
+    .pulse-circle {
+      transform-origin: 135px 195px;
+      animation: pulseRing 2.2s infinite ease-out;
+    }
+
+    /* Top Floating Header */
+    .top-bar {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      z-index: 10;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+    }
+
+    .brand-pill {
+      pointer-events: auto;
+      margin: 0 auto;
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      padding: 10px 20px;
+      border-radius: 999px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 800;
+      font-size: 14px;
+      letter-spacing: 0.08em;
+      color: var(--text-main);
+    }
+
+    .brand-bolt {
+      color: var(--emerald);
+      font-size: 16px;
+      filter: drop-shadow(0 2px 4px rgba(16, 185, 129, 0.35));
+    }
+
+    .map-controls {
+      position: fixed;
+      top: 72px;
+      right: 16px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .icon-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: var(--text-main);
+      transition: transform 0.15s ease;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.92);
+    }
+
+    /* Detached Floating Bottom UI */
+    .bottom-dock {
+      position: fixed;
+      bottom: 16px;
+      left: 14px;
+      right: 14px;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-width: 480px;
+      margin: 0 auto;
+    }
+
+    /* Card 1: Addresses & Chips */
+    .glass-card {
+      background: var(--card-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-radius: 24px;
+      padding: 14px 16px;
+      box-shadow: var(--shadow-float);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+    }
+
+    .route-box {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .route-indicators {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .dot-green {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+    }
+
+    .line-connector {
+      width: 2px;
+      height: 20px;
+      background: #cbd5e1;
+      border-radius: 2px;
+    }
+
+    .dot-red {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #ef4444;
+      box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2);
+    }
+
+    .route-inputs {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .input-row {
+      width: 100%;
+      border: none;
+      background: transparent;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-main);
+      outline: none;
+      padding: 2px 0;
+    }
+
+    .input-row::placeholder {
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .divider {
+      height: 1px;
+      background: var(--border-soft);
+      width: 100%;
+    }
+
+    .swap-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 12px;
+      border: 1px solid var(--border-soft);
+      background: #f8fafc;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .swap-btn:active {
+      background: #e2e8f0;
+    }
+
+    .chips-row {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      margin-top: 12px;
+      padding-bottom: 2px;
+      scrollbar-width: none;
+    }
+
+    .chips-row::-webkit-scrollbar {
+      display: none;
+    }
+
+    .chip {
+      background: #f1f5f9;
+      color: #334155;
+      border: 1px solid transparent;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .chip.active, .chip:active {
+      background: var(--emerald-light);
+      color: var(--emerald-dark);
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+
+    /* Card 2: Floating Tariff Pills */
+    .tariffs-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .tariff-card {
+      position: relative;
+      background: var(--card-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-radius: 22px;
+      padding: 12px 10px;
+      box-shadow: var(--shadow-float);
+      border: 2px solid rgba(255, 255, 255, 0.95);
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      cursor: pointer;
+      transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .tariff-card.selected {
+      border-color: var(--emerald);
+      background: linear-gradient(180deg, #ffffff 0%, #ecfdf5 100%);
+      box-shadow: 0 12px 28px -4px rgba(16, 185, 129, 0.28);
+      transform: translateY(-2px);
+    }
+
+    .check-badge {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--emerald);
+      color: white;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: bold;
+      box-shadow: 0 2px 6px rgba(16, 185, 129, 0.4);
+    }
+
+    .tariff-card.selected .check-badge {
+      display: flex;
+    }
+
+    .vehicle-art {
+      width: 100%;
+      height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 6px;
+    }
+
+    .tariff-name {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text-main);
+      margin-bottom: 2px;
+    }
+
+    .tariff-price {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .tariff-card.selected .tariff-price {
+      color: var(--emerald-dark);
+      font-weight: 700;
+    }
+
+    /* Card 3: Action Bar */
+    .action-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .payment-pill {
+      background: var(--card-bg);
+      backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      box-shadow: var(--shadow-float);
+      border-radius: 999px;
+      padding: 15px 18px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-main);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .cta-btn {
+      flex: 1;
+      border: none;
+      border-radius: 999px;
+      padding: 16px 20px;
+      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+      color: #ffffff;
+      font-size: 15.5px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      box-shadow: 0 12px 26px -4px rgba(16, 185, 129, 0.48);
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .cta-btn:active {
+      transform: scale(0.98);
+    }
+
+    .cta-btn:disabled {
+      opacity: 0.75;
+      cursor: not-allowed;
+    }
+
+    /* Status Overlay Modal */
+    .status-toast {
+      position: fixed;
+      top: 72px;
+      left: 16px;
+      right: 16px;
+      max-width: 440px;
+      margin: 0 auto;
+      z-index: 30;
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(14px);
+      color: #ffffff;
+      padding: 14px 18px;
+      border-radius: 20px;
+      box-shadow: 0 16px 36px rgba(15, 23, 42, 0.25);
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .status-toast.show {
+      display: flex;
+      animation: slideDown 0.25s ease-out;
+    }
+
+    @keyframes slideDown {
+      from { transform: translateY(-16px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .spinner {
+      width: 18px;
+      height: 18px;
+      border: 2.5px solid rgba(255, 255, 255, 0.25);
+      border-top-color: #10b981;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      flex-shrink: 0;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .cancel-mini {
+      background: rgba(255, 255, 255, 0.14);
+      border: none;
+      color: #fca5a5;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 3D Isometric Stylized City Map -->
+  <div class="map-container">
+    <svg class="map-svg" viewBox="0 0 400 720" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="routeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#10b981" />
+          <stop offset="100%" stop-color="#06b6d4" />
+        </linearGradient>
+        <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="4" result="blur" />
+          <feComposite in="SourceGraphic" in2="blur" operator="over" />
+        </filter>
+      </defs>
+
+      <!-- Base Park & Water Zones -->
+      <rect width="400" height="720" fill="#eef2f6" />
+      <path d="M-20,140 Q150,90 420,170 L420,195 Q150,115 -20,165 Z" fill="#bae6fd" opacity="0.65" />
+      <polygon points="20,240 120,200 155,275 55,315" fill="#dcfce7" opacity="0.8" />
+      <polygon points="250,310 360,265 390,340 280,385" fill="#dcfce7" opacity="0.8" />
+
+      <!-- Isometric Roads -->
+      <g stroke="#ffffff" stroke-width="14" stroke-linecap="round" fill="none">
+        <path d="M-30,220 L430,40" />
+        <path d="M-30,340 L430,160" />
+        <path d="M-30,460 L430,280" />
+        <path d="M60,-20 L260,520" />
+        <path d="M180,-20 L380,520" />
+        <path d="M-40,80 L160,560" />
+      </g>
+
+      <!-- Isometric 3D Building Blocks -->
+      <g fill="#ffffff" stroke="#cbd5e1" stroke-width="1">
+        <polygon points="90,110 135,92 152,130 107,148" />
+        <polygon points="90,110 107,148 107,160 90,122" fill="#e2e8f0" />
+        <polygon points="107,148 152,130 152,142 107,160" fill="#cbd5e1" />
+
+        <polygon points="210,85 265,63 282,102 227,124" />
+        <polygon points="210,85 227,124 227,138 210,99" fill="#e2e8f0" />
+        <polygon points="227,124 282,102 282,116 227,138" fill="#cbd5e1" />
+
+        <polygon points="165,215 215,195 232,235 182,255" />
+        <polygon points="165,215 182,255 182,272 165,232" fill="#e2e8f0" />
+        <polygon points="182,255 232,235 232,252 182,272" fill="#cbd5e1" />
+
+        <polygon points="65,335 125,310 142,352 82,377" />
+        <polygon points="65,335 82,377 82,392 65,350" fill="#e2e8f0" />
+        <polygon points="82,377 142,352 142,367 82,392" fill="#cbd5e1" />
+
+        <polygon points="235,345 295,320 315,365 255,390" />
+        <polygon points="235,345 255,390 255,408 235,363" fill="#e2e8f0" />
+        <polygon points="255,390 315,365 315,383 255,408" fill="#cbd5e1" />
+      </g>
+
+      <!-- Glowing Emerald-Cyan Route Line -->
+      <path d="M135,195 L188,320 L292,278 L262,202"
+            fill="none"
+            stroke="url(#routeGrad)"
+            stroke-width="6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            filter="url(#glow)" />
+
+      <!-- 3D White Taxi on Route -->
+      <g transform="translate(218, 288) rotate(-22)">
+        <rect x="-14" y="-8" width="28" height="16" rx="5" fill="#0f172a" opacity="0.18" transform="translate(0, 4)" />
+        <rect x="-14" y="-8" width="28" height="16" rx="5" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" />
+        <rect x="-6" y="-6" width="13" height="12" rx="3" fill="#334155" />
+        <rect x="-2" y="-3" width="4" height="6" rx="1" fill="#10b981" />
+      </g>
+
+      <!-- Green Pickup Pin -->
+      <circle class="pulse-circle" cx="135" cy="195" r="14" fill="#10b981" />
+      <g transform="translate(135, 195)">
+        <line x1="0" y1="0" x2="0" y2="-18" stroke="#059669" stroke-width="3" stroke-linecap="round" />
+        <circle cx="0" cy="-22" r="9" fill="#10b981" stroke="#ffffff" stroke-width="2.5" />
+        <circle cx="0" cy="-22" r="3" fill="#ffffff" />
+      </g>
+
+      <!-- Red Destination Pin -->
+      <g transform="translate(262, 202)">
+        <ellipse cx="0" cy="0" rx="6" ry="3" fill="#0f172a" opacity="0.2" />
+        <line x1="0" y1="0" x2="0" y2="-18" stroke="#dc2626" stroke-width="3" stroke-linecap="round" />
+        <circle cx="0" cy="-22" r="9" fill="#ef4444" stroke="#ffffff" stroke-width="2.5" />
+        <circle cx="0" cy="-22" r="3" fill="#ffffff" />
+      </g>
+    </svg>
+  </div>
+
+  <!-- Top Header -->
+  <div class="top-bar">
+    <div class="brand-pill">
+      <span class="brand-bolt">⚡</span>
+      <span>YOLYOLAKAY</span>
+    </div>
+  </div>
+
+  <!-- Right Floating Controls -->
+  <div class="map-controls">
+    <button class="icon-btn" id="locateBtn" title="Meni topish">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M12 2v3m0 14v3M2 12h3m14 0h3"></path>
+        <circle cx="12" cy="12" r="8"></circle>
+      </svg>
+    </button>
+    <button class="icon-btn" title="Xarita qatlami">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+        <polyline points="2 17 12 22 22 17"></polyline>
+        <polyline points="2 12 12 17 22 12"></polyline>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Live Order Status Toast -->
+  <div class="status-toast" id="statusToast">
+    <div style="display:flex; align-items:center; gap:10px;">
+      <div class="spinner" id="statusSpinner"></div>
+      <div>
+        <div id="statusTitle" style="font-size:13.5px; font-weight:700;">Haydovchi qidirilmoqda...</div>
+        <div id="statusSub" style="font-size:11.5px; color:#94a3b8;">Yaqin atrofdagi mashinalarga yuborildi</div>
+      </div>
+    </div>
+    <button class="cancel-mini" id="cancelOrderBtn">Bekor qilish</button>
+  </div>
+
+  <!-- Bottom Floating Cards -->
+  <div class="bottom-dock">
+
+    <!-- Card 1: Pickup / Dropoff & Quick Chips -->
+    <div class="glass-card">
+      <div class="route-box">
+        <div class="route-indicators">
+          <div class="dot-green"></div>
+          <div class="line-connector"></div>
+          <div class="dot-red"></div>
+        </div>
+        <div class="route-inputs">
+          <input type="text" class="input-row" id="pickupInput" value="Marg'ilon, joriy nuqta" placeholder="Olib ketish nuqtasi" />
+          <div class="divider"></div>
+          <input type="text" class="input-row" id="dropoffInput" value="Marg'ilon dehqon bozori" placeholder="Qayerga borasiz?" />
+        </div>
+        <button class="swap-btn" id="swapBtn" title="Manzillarni almashtirish">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M7 4v16M7 4l-4 4m4-4l4 4M17 20V4m0 16l-4-4m4 4l4-4"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="chips-row" id="chipsContainer">
+        <button class="chip active" data-dest="Marg'ilon dehqon bozori" data-mult="1">Marg'ilon bozori</button>
+        <button class="chip" data-dest="Marg'ilon Vokzal" data-mult="1.15">Vokzal</button>
+        <button class="chip" data-dest="Farg'ona markaz" data-mult="1.8">Farg'ona markaz</button>
+        <button class="chip" data-dest="Toshloq markazi" data-mult="1.5">Toshloq</button>
+      </div>
+    </div>
+
+    <!-- Card 2: Three Horizontal Floating Tariff Pills -->
+    <div class="tariffs-grid" id="tariffsGrid">
+      <!-- Standart -->
+      <div class="tariff-card" data-tariff="Standart" data-base="8000">
+        <div class="check-badge">✓</div>
+        <div class="vehicle-art">
+          <svg width="64" height="36" viewBox="0 0 80 44">
+            <ellipse cx="40" cy="37" rx="30" ry="4" fill="#0f172a" opacity="0.12"/>
+            <path d="M14,27 L20,16 Q23,12 30,12 L48,12 Q55,12 59,17 L66,26 Q69,28 68,32 L12,32 Q11,28 14,27 Z" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+            <path d="M23,16 L47,16 L54,23 L19,23 Z" fill="#334155"/>
+            <circle cx="24" cy="32" r="5.5" fill="#1e293b"/>
+            <circle cx="24" cy="32" r="2.2" fill="#cbd5e1"/>
+            <circle cx="56" cy="32" r="5.5" fill="#1e293b"/>
+            <circle cx="56" cy="32" r="2.2" fill="#cbd5e1"/>
+          </svg>
+        </div>
+        <div class="tariff-name">Standart</div>
+        <div class="tariff-price" id="price-Standart">8 000 so'm</div>
+      </div>
+
+      <!-- Komfort (Default Selected) -->
+      <div class="tariff-card selected" data-tariff="Komfort" data-base="12000">
+        <div class="check-badge">✓</div>
+        <div class="vehicle-art">
+          <svg width="68" height="36" viewBox="0 0 84 44">
+            <ellipse cx="42" cy="37" rx="33" ry="4.5" fill="#0f172a" opacity="0.16"/>
+            <path d="M11,27 L19,15 Q23,11 32,11 L52,11 Q59,11 64,17 L72,26 Q75,28 74,32 L10,32 Q9,28 11,27 Z" fill="#1e293b"/>
+            <path d="M22,15 L50,15 L58,22 L18,22 Z" fill="#64748b"/>
+            <circle cx="24" cy="32" r="6" fill="#0f172a"/>
+            <circle cx="24" cy="32" r="2.5" fill="#e2e8f0"/>
+            <circle cx="60" cy="32" r="6" fill="#0f172a"/>
+            <circle cx="60" cy="32" r="2.5" fill="#e2e8f0"/>
+          </svg>
+        </div>
+        <div class="tariff-name">Komfort</div>
+        <div class="tariff-price" id="price-Komfort">12 000 so'm</div>
+      </div>
+
+      <!-- Kuryer -->
+      <div class="tariff-card" data-tariff="Kuryer" data-base="10000">
+        <div class="check-badge">✓</div>
+        <div class="vehicle-art">
+          <svg width="60" height="36" viewBox="0 0 72 44">
+            <ellipse cx="36" cy="37" rx="24" ry="4" fill="#0f172a" opacity="0.12"/>
+            <rect x="16" y="12" width="16" height="14" rx="3" fill="#10b981"/>
+            <path d="M22,27 L46,27 L52,16 L45,16" fill="none" stroke="#334155" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="22" cy="32" r="5" fill="#1e293b"/>
+            <circle cx="50" cy="32" r="5" fill="#1e293b"/>
+          </svg>
+        </div>
+        <div class="tariff-name">Kuryer</div>
+        <div class="tariff-price" id="price-Kuryer">10 000 so'm</div>
+      </div>
+    </div>
+
+    <!-- Card 3: Payment & CTA Button -->
+    <div class="action-row">
+      <button class="payment-pill" id="paymentBtn">
+        <span>💵</span>
+        <span id="paymentText">Naqd</span>
+      </button>
+      <button class="cta-btn" id="orderBtn">
+        <span>Chaqirish • 12 000 so'm</span>
+      </button>
+    </div>
+
+  </div>
+
+  <!-- Telegram WebApp SDK + Supabase JS -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script type="module">
+    import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+    // SIZNING SUPABASE ULANISH SOZLAMALARINGIZ (TAYYOR HOLATDA)
+    const SUPABASE_URL = 'https://zujnnkvgtfmqbzrdpysk.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_xNi7RF74nC4bW2nIpjFdhQ_njbttKVG';
+
+    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    // Telegram WebApp Init
+    const tg = window.Telegram?.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
+
+    // State
+    let selectedTariff = 'Komfort';
+    let currentMultiplier = 1;
+    let paymentMethod = 'Naqd';
+    let activeOrderId = null;
+    let activeChannel = null;
+
+    const basePrices = {
+      Standart: 8000,
+      Komfort: 12000,
+      Kuryer: 10000
+    };
+
+    function formatPrice(num) {
+      return Math.round(num / 1000) * 1000;
+    }
+
+    function displaySum(num) {
+      return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + " so'm";
+    }
+
+    function updatePricesUI() {
+      Object.keys(basePrices).forEach(tariff => {
+        const finalVal = formatPrice(basePrices[tariff] * currentMultiplier);
+        document.getElementById(`price-${tariff}`).textContent = displaySum(finalVal);
+      });
+      const currentTotal = formatPrice(basePrices[selectedTariff] * currentMultiplier);
+      document.getElementById('orderBtn').innerHTML = `<span>Chaqirish • ${displaySum(currentTotal)}</span>`;
+    }
+
+    // Tariff Selection
+    document.querySelectorAll('.tariff-card').forEach(card => {
+      card.addEventListener('click', () => {
+        document.querySelectorAll('.tariff-card').forEach(c => c.classList.remove('selected'));
+        card.classList.add('selected');
+        selectedTariff = card.dataset.tariff;
+        updatePricesUI();
+        tg?.HapticFeedback?.impactOccurred('light');
+      });
+    });
+
+    // Quick Destination Chips
+    document.querySelectorAll('.chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+        chip.classList.add('active');
+        document.getElementById('dropoffInput').value = chip.dataset.dest;
+        currentMultiplier = parseFloat(chip.dataset.mult || '1');
+        updatePricesUI();
+        tg?.HapticFeedback?.selectionChanged();
+      });
+    });
+
+    // Swap Pickup & Dropoff
+    document.getElementById('swapBtn').addEventListener('click', () => {
+      const p = document.getElementById('pickupInput');
+      const d = document.getElementById('dropoffInput');
+      const temp = p.value;
+      p.value = d.value;
+      d.value = temp;
+      tg?.HapticFeedback?.impactOccurred('light');
+    });
+
+    // Toggle Payment Method
+    document.getElementById('paymentBtn').addEventListener('click', () => {
+      paymentMethod = paymentMethod === 'Naqd' ? 'Karta' : 'Naqd';
+      document.getElementById('paymentText').textContent = paymentMethod;
+      tg?.HapticFeedback?.selectionChanged();
+    });
+
+    // Geolocation Detect
+    document.getElementById('locateBtn').addEventListener('click', () => {
+      const pickupInput = document.getElementById('pickupInput');
+      pickupInput.value = "Aniqlanmoqda...";
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const lat = pos.coords.latitude.toFixed(5);
+            const lng = pos.coords.longitude.toFixed(5);
+            pickupInput.value = `Marg'ilon (${lat}, ${lng})`;
+          },
+          () => {
+            pickupInput.value = "Marg'ilon, joriy nuqta";
+          }
+        );
+      } else {
+        pickupInput.value = "Marg'ilon, joriy nuqta";
+      }
+    });
+
+    // Create Order in Supabase & Listen Realtime
+    document.getElementById('orderBtn').addEventListener('click', async () => {
+      const pickup = document.getElementById('pickupInput').value.trim();
+      const dropoff = document.getElementById('dropoffInput').value.trim();
+      const price = formatPrice(basePrices[selectedTariff] * currentMultiplier);
+
+      if (!pickup || !dropoff) {
+        alert("Iltimos, manzillarni kiriting!");
+        return;
+      }
+
+      const orderBtn = document.getElementById('orderBtn');
+      orderBtn.disabled = true;
+      orderBtn.innerHTML = `<span>Yuborilmoqda...</span>`;
+
+      const { data, error } = await supabase
+        .from('orders')
+        .insert([
+          {
+            pickup_address: pickup,
+            dropoff_address: dropoff,
+            tariff: selectedTariff,
+            price: price,
+            status: 'searching'
+          }
+        ])
+        .select()
+        .single();
+
+      if (error) {
+        alert("Xatolik: " + error.message);
+        orderBtn.disabled = false;
+        updatePricesUI();
+        return;
+      }
+
+      activeOrderId = data.id;
+      showSearchingState();
+      listenOrderUpdates(data.id);
+      tg?.HapticFeedback?.notificationOccurred('success');
+    });
+
+    function showSearchingState() {
+      const toast = document.getElementById('statusToast');
+      document.getElementById('statusSpinner').style.display = 'block';
+      document.getElementById('statusTitle').textContent = 'Haydovchi qidirilmoqda...';
+      document.getElementById('statusSub').textContent = `${selectedTariff} • ${paymentMethod}`;
+      toast.classList.add('show');
+    }
+
+    function listenOrderUpdates(orderId) {
+      if (activeChannel) supabase.removeChannel(activeChannel);
+
+      activeChannel = supabase
+        .channel(`order-${orderId}`)
+        .on(
+          'postgres_changes',
+          {
+            event: 'UPDATE',
+            schema: 'public',
+            table: 'orders',
+            filter: `id=eq.${orderId}`
+          },
+          (payload) => {
+            const updated = payload.new;
+            if (updated.status === 'accepted') {
+              document.getElementById('statusSpinner').style.display = 'none';
+              document.getElementById('statusTitle').textContent = `Haydovchi topildi: ${updated.driver_name || 'Yolyolakay'}`;
+              document.getElementById('statusSub').textContent = 'Mashina siz tomon kelmoqda';
+              tg?.HapticFeedback?.notificationOccurred('success');
+            } else if (updated.status === 'completed') {
+              resetOrderUI();
+            }
+          }
+        )
+        .subscribe();
+    }
+
+    // Cancel Order
+    document.getElementById('cancelOrderBtn').addEventListener('click', async () => {
+      if (activeOrderId) {
+        await supabase
+          .from('orders')
+          .update({ status: 'canceled' })
+          .eq('id', activeOrderId);
+      }
+      resetOrderUI();
+    });
+
+    function resetOrderUI() {
+      document.getElementById('statusToast').classList.remove('show');
+      const orderBtn = document.getElementById('orderBtn');
+      orderBtn.disabled = false;
+      activeOrderId = null;
+      if (activeChannel) supabase.removeChannel(activeChannel);
+      updatePricesUI();
+    }
+  </script>
+</body>
+</html>
