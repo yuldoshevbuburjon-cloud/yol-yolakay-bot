@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Yolyolakay — Premium Taksi</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+    body { background: #0f1115; color: #fff; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+    #map { position: absolute; inset: 0; z-index: 1; filter: invert(90%) hue-rotate(180deg) brightness(95%) contrast(90%); }
+    
+    /* Top Floating Glass HUD */
+    .top-hud {
+      position: relative; z-index: 10; margin: 14px; padding: 14px 16px;
+      background: rgba(20, 24, 32, 0.78); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 20px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+    }
+    .brand-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .brand { font-weight: 800; font-size: 17px; letter-spacing: 0.3px; display: flex; align-items: center; gap: 8px; }
+    .dot-live { width: 9px; height: 9px; background: #22c55e; border-radius: 50%; box-shadow: 0 0 10px #22c55e; }
+    .city-badge { font-size: 12px; background: rgba(255,255,255,0.1); padding: 4px 10px; border-radius: 12px; color: #cbd5e1; }
+    
+    .route-box { display: flex; flex-direction: column; gap: 8px; }
+    .input-wrap { display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.06); padding: 10px 12px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.06); }
+    .pin-from { width: 10px; height: 10px; border-radius: 50%; border: 3px solid #38bdf8; flex-shrink: 0; }
+    .pin-to { width: 10px; height: 10px; border-radius: 3px; background: #facc15; flex-shrink: 0; }
+    input { background: transparent; border: none; color: #fff; font-size: 14px; width: 100%; outline: none; }
+    
+    .quick-places { display: flex; gap: 6px; overflow-x: auto; margin-top: 10px; padding-bottom: 2px; }
+    .quick-places::-webkit-scrollbar { display: none; }
+    .chip {
+      white-space: nowrap; font-size: 12px; padding: 6px 12px; border-radius: 12px;
+      background: rgba(255,255,255,0.08); color: #e2e8f0; border: 1px solid rgba(255,255,255,0.08); cursor: pointer;
+    }
+    .chip:active { background: rgba(250, 204, 21, 0.25); border-color: #facc15; }
+
+    /* Status Overlay */
+    #statusBanner {
+      display: none; position: relative; z-index: 15; margin: 0 14px; padding: 14px 16px;
+      background: rgba(15, 23, 42, 0.92); backdrop-filter: blur(16px);
+      border: 1px solid rgba(250, 204, 21, 0.4); border-radius: 18px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.6); animation: slideDown 0.3s ease;
+    }
+    @keyframes slideDown { from { transform: translateY(-10px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    .status-title { font-weight: 700; font-size: 15px; color: #facc15; display: flex; align-items: center; gap: 8px; }
+    .status-sub { font-size: 13px; color: #94a3b8; margin-top: 4px; }
+    .cancel-btn { margin-top: 10px; background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239,68,68,0.3); padding: 6px 12px; border-radius: 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+
+    /* Bottom Glass Sheet */
+    .bottom-sheet {
+      margin-top: auto; position: relative; z-index: 10; padding: 16px;
+      background: rgba(18, 22, 30, 0.88); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+      border-top: 1px solid rgba(255, 255, 255, 0.12); border-radius: 26px 26px 0 0;
+      box-shadow: 0 -10px 35px rgba(0,0,0,0.5);
+    }
+    .tariffs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+    .tariff-card {
+      padding: 12px 10px; border-radius: 16px; background: rgba(255,255,255,0.05);
+      border: 1.5px solid rgba(255,255,255,0.08); cursor: pointer; transition: all 0.2s; text-align: center;
+    }
+    .tariff-card.active { background: rgba(250, 204, 21, 0.14); border-color: #facc15; transform: translateY(-2px); }
+    .t-icon { font-size: 22px; margin-bottom: 4px; }
+    .t-name { font-size: 13px; font-weight: 700; }
+    .t-price { font-size: 12px; color: #facc15; font-weight: 600; margin-top: 2px; }
+
+    .order-btn {
+      width: 100%; padding: 16px; border: none; border-radius: 18px;
+      background: linear-gradient(135deg, #22c55e, #16a34a); color: #fff;
+      font-size: 16px; font-weight: 800; letter-spacing: 0.3px; cursor: pointer;
+      box-shadow: 0 8px 25px rgba(34, 197, 94, 0.35); transition: transform 0.15s;
+    }
+    .order-btn:active { transform: scale(0.98); }
+    .order-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+
+  <div id="map"></div>
+
+  <div class="top-hud">
+    <div class="brand-row">
+      <div class="brand"><span class="dot-live"></span> Yolyolakay</div>
+      <div class="city-badge">Marg'ilon • Naqd</div>
+    </div>
+    <div class="route-box">
+      <div class="input-wrap">
+        <span class="pin-from"></span>
+        <input type="text" id="fromInput" value="Marg'ilon, joriy nuqta" placeholder="Qayerdan?" />
+      </div>
+      <div class="input-wrap">
+        <span class="pin-to"></span>
+        <input type="text" id="toInput" value="Marg'ilon dehqon bozori" placeholder="Qayerga boramiz?" />
+      </div>
+    </div>
+    <div class="quick-places">
+      <div class="chip" onclick="setDest('Marg\'ilon dehqon bozori')">Dehqon bozori</div>
+      <div class="chip" onclick="setDest('Marg\'ilon vokzali')">Vokzal</div>
+      <div class="chip" onclick="setDest('Farg\'ona markaz')">Farg'ona markaz</div>
+      <div class="chip" onclick="setDest('TRZ bozori')">TRZ bozori</div>
+    </div>
+  </div>
+
+  <div id="statusBanner">
+    <div class="status-title" id="statusTitle">⏳ Haydovchi qidirilmoqda...</div>
+    <div class="status-sub" id="statusSub">Komfort • Naqd • 12 000 so'm</div>
+    <button class="cancel-btn" onclick="cancelOrder()">Bekor qilish</button>
+  </div>
+
+  <div class="bottom-sheet">
+    <div class="tariffs">
+      <div class="tariff-card" onclick="selectTariff(this, 'Standart', 8000)">
+        <div class="t-icon">🚕</div>
+        <div class="t-name">Standart</div>
+        <div class="t-price">8 000 so'm</div>
+      </div>
+      <div class="tariff-card active" onclick="selectTariff(this, 'Komfort', 12000)">
+        <div class="t-icon">🚘</div>
+        <div class="t-name">Komfort</div>
+        <div class="t-price">12 000 so'm</div>
+      </div>
+      <div class="tariff-card" onclick="selectTariff(this, 'Kuryer', 10000)">
+        <div class="t-icon">📦</div>
+        <div class="t-name">Kuryer</div>
+        <div class="t-price">10 000 so'm</div>
+      </div>
+    </div>
+    <button class="order-btn" id="orderBtn" onclick="createOrder()">Chaqirish • 12 000 so'm</button>
+  </div>
+
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg) { tg.expand(); tg.ready(); }
+
+    const projectId = 'zujnnkvgtfmqbzrdpysk';
+    const supabaseUrl = `https://${projectId}.supabase.co`;
+    const supabaseKey = 'sb_publishable_xNi7RF74nC4bW2nIpjFdhQ_njbttKVG';
+    const db = window.supabase.createClient(supabaseUrl, supabaseKey);
+
+    // Marg'ilon xaritasi
+    const map = L.map('map', { zoomControl: false }).setView([40.4718, 71.7247], 14);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+    L.circleMarker([40.4718, 71.7247], { radius: 8, color: '#38bdf8', fillColor: '#38bdf8', fillOpacity: 1 }).addTo(map);
+
+    let selectedTariff = 'Komfort';
+    let selectedPrice = 12000;
+    let currentOrderId = null;
+
+    function setDest(place) {
+      document.getElementById('toInput').value = place;
+    }
+
+    function selectTariff(el, name, price) {
+      document.querySelectorAll('.tariff-card').forEach(c => c.classList.remove('active'));
+      el.classList.add('active');
+      selectedTariff = name;
+      selectedPrice = price;
+      document.getElementById('orderBtn').innerText = `Chaqirish • ${price.toLocaleString('ru-RU')} so'm`;
+    }
+
+    async function createOrder() {
+      const fromAddr = document.getElementById('fromInput').value.trim() || "Marg'ilon, joriy nuqta";
+      const toAddr = document.getElementById('toInput').value.trim();
+      if (!toAddr) { alert("Iltimos, boradigan manzilni kiriting!"); return; }
+
+      const btn = document.getElementById('orderBtn');
+      btn.disabled = true;
+      btn.innerText = "Yuborilmoqda...";
+
+      const userPhone = tg?.initDataUnsafe?.user?.username ? `@${tg.initDataUnsafe.user.username}` : '+998901234567';
+
+      const { data, error } = await db
+        .from('orders')
+        .insert([{
+          from_address: fromAddr,
+          to_address: toAddr,
+          pickup_address: fromAddr,
+          dropoff_address: toAddr,
+          tariff: selectedTariff,
+          fare: selectedPrice,
+          price: selectedPrice,
+          customer_phone: userPhone,
+          status: 'Yangi'
+        }])
+        .select()
+        .single();
+
+      btn.disabled = false;
+      btn.innerText = `Chaqirish • ${selectedPrice.toLocaleString('ru-RU')} so'm`;
+
+      if (error) {
+        alert("Xatolik: " + error.message);
+        return;
+      }
+
+      currentOrderId = data.id;
+      showStatus("⏳ Haydovchi qidirilmoqda...", `${selectedTariff} • Naqd • ${selectedPrice.toLocaleString('ru-RU')} so'm`);
+      watchOrder(data.id);
+    }
+
+    function showStatus(title, sub) {
+      const banner = document.getElementById('statusBanner');
+      document.getElementById('statusTitle').innerText = title;
+      document.getElementById('statusSub').innerText = sub;
+      banner.style.display = 'block';
+    }
+
+    function watchOrder(orderId) {
+      db.channel('order-' + orderId)
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders', filter: `id=eq.${orderId}` }, (payload) => {
+          const st = payload.new.status;
+          if (st && st !== 'Yangi') {
+            showStatus(`✅ ${st}!`, `Buyurtma #${payload.new.order_number || ''} • ${selectedTariff}`);
+          }
+        })
+        .subscribe();
+
+      // Zaxira tekshiruv (har 4 soniyada)
+      const poll = setInterval(async () => {
+        if (!currentOrderId) { clearInterval(poll); return; }
+        const { data } = await db.from('orders').select('*').eq('id', currentOrderId).single();
+        if (data && data.status !== 'Yangi') {
+          showStatus(`✅ ${data.status}!`, `Buyurtma #${data.order_number || ''} • ${selectedTariff}`);
+        }
+      }, 4000);
+    }
+
+    async function cancelOrder() {
+      if (currentOrderId) {
+        await db.from('orders').update({ status: 'Bekor qilindi' }).eq('id', currentOrderId);
+        currentOrderId = null;
+      }
+      document.getElementById('statusBanner').style.display = 'none';
+    }
+  </script>
+</body>
+</html>
